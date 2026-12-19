@@ -32,6 +32,11 @@
          font-size:24px; font-weight:700; }
   .mic.on { background:var(--ng); border-color:var(--ng); color:#fff; animation:pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity:.75; } }
+  .drop { width:100%; margin-top:14px; padding:20px 16px; border-radius:18px; border:2px dashed #aab2c5; background:transparent; color:#556;
+          font-size:19px; line-height:1.5; text-align:center; }
+  .drop small { display:block; font-size:15px; color:#7a8296; margin-top:4px; }
+  body.dragging .drop, body.dragging .box { outline:3px dashed var(--gold); outline-offset:3px; }
+  body.dragging .drop { background:#fff7e0; color:#6a4b00; }
   .note { margin-top:12px; padding:14px; border-radius:14px; background:#fff7e0; color:#6a4b00; font-size:17px; line-height:1.5; }
 
   .switch { display:flex; align-items:center; justify-content:space-between; background:#fff; border-radius:14px; padding:14px 16px; margin-top:16px;
@@ -94,6 +99,8 @@
     </div>
 
     <button class="mic" id="mic" onclick="mic()">🎤 話して入力</button>
+    <button class="drop" id="drop" onclick="$('file').click()">📧 メールをここにドラッグ<small>Outlookのメールを入れる／タップでファイルを選ぶ（.msg・.eml）</small></button>
+    <input type="file" id="file" accept=".msg,.eml" multiple hidden>
     <div id="note"></div>
 
     <label class="switch">
@@ -251,6 +258,73 @@
       '<div class="r"><small>' + esc(h.at) + '<br>' + esc(h.status) + '</small></div></div>'
     ).join('') : '<div class="empty">まだ登録はありません</div>';
   }
+
+  /* ---------- メールファイルの取り込み（Outlookのメールをドラッグ／ファイル選択） ---------- */
+  let libP = null;
+  function loadLib() {
+    if (window.MailLib) return Promise.resolve();
+    if (!libP) libP = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/maillib.js'; s.onload = res; s.onerror = () => { libP = null; rej(new Error('lib')); };
+      document.head.appendChild(s);
+    });
+    return libP;
+  }
+  const fmtDate = d => { const t = new Date(d); return isNaN(t) ? '' : t.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }); };
+  const htmlToText = h => { const d = new DOMParser().parseFromString(h || '', 'text/html'); d.querySelectorAll('style,script').forEach(n => n.remove()); return (d.body.innerText || d.body.textContent || '').replace(/\n{3,}/g, '\n\n'); };
+
+  async function readMail(file) {
+    await loadLib();
+    const buf = await file.arrayBuffer();
+    const name = file.name.toLowerCase();
+    let subject = '', from = '', date = '', body = '';
+    if (name.endsWith('.msg')) {
+      const d = new window.MailLib.MsgReader(buf).getFileData();
+      subject = d.subject || ''; from = d.senderName || d.senderEmail || '';
+      date = fmtDate(d.clientSubmitTime || d.messageDeliveryTime || d.creationTime);
+      body = d.body || '';
+      if (!body && d.html) body = htmlToText(new TextDecoder(d.internetCodepage === 932 ? 'shift_jis' : 'utf-8').decode(d.html));
+    } else if (name.endsWith('.eml')) {
+      const m = await window.MailLib.PostalMime.parse(buf);
+      subject = m.subject || ''; from = (m.from && (m.from.name || m.from.address)) || '';
+      date = fmtDate(m.date); body = m.text || htmlToText(m.html);
+    } else {
+      throw new Error('ext');
+    }
+    return '件名: ' + subject + '\n差出人: ' + from + (date ? '\n送信日時: ' + date : '') + '\n\n' + body.trim();
+  }
+
+  async function takeFiles(files) {
+    files = Array.from(files || []).filter(f => /\.(msg|eml)$/i.test(f.name));
+    if (!files.length) { micNote('メールのファイル（.msg か .eml）を入れてください。'); return; }
+    $('note').innerHTML = '';
+    try {
+      const texts = [];
+      for (const f of files) texts.push(await readMail(f));
+      $('text').value = texts.join('\n\n-----\n\n'); upd();
+      run();                       // 読み込んだら、そのまま登録まで進む
+    } catch (e) {
+      micNote('このメールを読み取れませんでした。メールの本文をコピーして、入力欄に貼り付けてください。');
+    }
+  }
+  $('file').addEventListener('change', e => { takeFiles(e.target.files); e.target.value = ''; });
+  let dragDepth = 0;
+  window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragleave', e => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  window.addEventListener('dragover', e => e.preventDefault());   // これがないと、ファイルを開いてしまう
+  window.addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { tab('in'); takeFiles(e.dataTransfer.files); }
+    else {
+      const t = e.dataTransfer && (e.dataTransfer.getData('text/plain') || '');
+      if (t) { $('text').value = ($('text').value ? $('text').value + '\n' : '') + t; upd(); }
+    }
+  });
+  // 貼り付けでファイルが入ってきた場合にも対応
+  $('text').addEventListener('paste', e => {
+    const fs = e.clipboardData && e.clipboardData.files;
+    if (fs && fs.length) { e.preventDefault(); takeFiles(fs); }
+  });
 
   /* ---------- 他のアプリからの共有（LINE・Gmail・ブラウザなど→「共有」→このアプリ） ---------- */
   (function () {

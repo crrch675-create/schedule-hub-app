@@ -1,5 +1,5 @@
 // 画面の部品だけを保存する（予定のデータは保存しない）。通信できるときは常に最新を取りに行く。
-const CACHE = 'schedule-hub-v1';
+const CACHE = 'schedule-hub-v2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
