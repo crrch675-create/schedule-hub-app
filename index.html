@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2a49">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>予定取込</title>
+<style>
+  :root { --navy:#1b2a49; --gold:#b8913b; --bg:#f2f4f8; --ok:#1e7a46; --warn:#b36b00; --ng:#b3261e; --line:#e2e5ec; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; }
+  body { font-family:-apple-system,"Segoe UI","Hiragino Sans","Yu Gothic",sans-serif; background:var(--bg); color:#1d2433;
+         font-size:19px; -webkit-text-size-adjust:100%; }
+  .app { max-width:640px; margin:0 auto; min-height:100%; }
+  header { background:var(--navy); color:#fff; padding:calc(18px + env(safe-area-inset-top)) 20px 18px; font-size:24px; font-weight:700; letter-spacing:.04em;
+           position:sticky; top:0; z-index:5; }
+  header b { color:var(--gold); }
+  .screen { display:none; padding:16px 14px 210px; }
+  .screen.on { display:block; }
+
+  .box { background:#fff; border-radius:18px; padding:14px; box-shadow:0 1px 4px rgba(20,30,60,.08); }
+  textarea { width:100%; min-height:30vh; border:none; outline:none; resize:none; font-size:22px; line-height:1.6;
+             font-family:inherit; color:inherit; background:transparent; }
+  .boxbar { display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--line); padding-top:8px; margin-top:6px;
+            font-size:16px; color:#7a8296; }
+  .link { background:none; border:none; color:var(--navy); font-size:18px; padding:10px 6px; }
+
+  .mic { width:100%; margin-top:14px; padding:22px; border-radius:18px; border:2px solid var(--navy); background:#fff; color:var(--navy);
+         font-size:24px; font-weight:700; }
+  .mic.on { background:var(--ng); border-color:var(--ng); color:#fff; animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.75; } }
+  .note { margin-top:12px; padding:14px; border-radius:14px; background:#fff7e0; color:#6a4b00; font-size:17px; line-height:1.5; }
+
+  .switch { display:flex; align-items:center; justify-content:space-between; background:#fff; border-radius:14px; padding:14px 16px; margin-top:16px;
+            box-shadow:0 1px 4px rgba(20,30,60,.06); font-size:18px; }
+  .switch small { display:block; color:#7a8296; font-size:15px; margin-top:3px; }
+  .switch input { width:56px; height:34px; appearance:none; -webkit-appearance:none; background:#cfd4de; border-radius:17px; position:relative; transition:.2s; flex:none; }
+  .switch input::after { content:""; position:absolute; top:3px; left:3px; width:28px; height:28px; border-radius:50%; background:#fff; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked { background:var(--gold); }
+  .switch input:checked::after { left:25px; }
+
+  .cta { position:fixed; left:0; right:0; bottom:calc(76px + env(safe-area-inset-bottom)); padding:12px 14px;
+         background:linear-gradient(to top, var(--bg) 70%, rgba(242,244,248,0)); }
+  .cta-in { max-width:640px; margin:0 auto; }
+  .go { width:100%; padding:20px; border:none; border-radius:18px; background:var(--navy); color:#fff; font-size:23px; font-weight:700;
+        box-shadow:0 4px 14px rgba(27,42,73,.35); }
+  .go:active { transform:scale(.98); }
+  .go:disabled { opacity:.55; }
+
+  nav { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line);
+        padding-bottom:env(safe-area-inset-bottom); z-index:6; }
+  nav .in { max-width:640px; margin:0 auto; display:flex; }
+  nav button { flex:1; border:none; background:none; padding:10px 0 9px; font-size:16px; color:#7a8296; }
+  nav button .ic { display:block; font-size:28px; line-height:1.2; }
+  nav button.on { color:var(--navy); font-weight:700; }
+
+  .card { background:#fff; border-radius:18px; padding:16px 18px; margin-top:14px; border-left:7px solid var(--ok);
+          box-shadow:0 1px 4px rgba(20,30,60,.08); }
+  .card.duplicate, .card.skipped { border-left-color:#9aa1b0; }
+  .card.preview { border-left-color:var(--gold); }
+  .card.low { border-left-color:var(--warn); }
+  .card .st { font-size:16px; font-weight:700; color:var(--ok); }
+  .card.duplicate .st, .card.skipped .st { color:#7a8296; }
+  .card.preview .st { color:var(--gold); }
+  .card h3 { margin:4px 0 8px; font-size:22px; line-height:1.4; }
+  .when { font-size:21px; font-weight:700; color:var(--navy); }
+  .meta { font-size:18px; color:#556; margin-top:6px; }
+  .warn { color:var(--warn); }
+  .undo { margin-top:14px; width:100%; padding:16px; border-radius:14px; border:1px solid var(--line); background:#fff; font-size:19px; color:var(--ng); }
+  .err { background:#fdecea; color:var(--ng); padding:16px; border-radius:14px; margin-top:14px; font-size:18px; line-height:1.5; }
+
+  .hist { background:#fff; border-radius:16px; padding:14px 16px; margin-top:12px; display:flex; justify-content:space-between; gap:10px;
+          box-shadow:0 1px 3px rgba(20,30,60,.06); }
+  .hist .t { font-size:20px; font-weight:700; }
+  .hist small { color:#7a8296; font-size:16px; }
+  .hist .r { text-align:right; white-space:nowrap; }
+  .empty { text-align:center; color:#7a8296; padding:40px 0; font-size:19px; }
+  .spin { display:inline-block; width:20px; height:20px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%;
+          animation:r .8s linear infinite; vertical-align:-4px; margin-right:10px; }
+  @keyframes r { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>予定<b>取込</b></header>
+
+  <section id="s-in" class="screen on">
+    <div class="box">
+      <textarea id="text" placeholder="メール・LINEの文面を貼り付け、またはマイクで話す"></textarea>
+      <div class="boxbar"><span id="cnt">0字</span><button class="link" onclick="clr()">クリア</button></div>
+    </div>
+
+    <button class="mic" id="mic" onclick="mic()">🎤 話して入力</button>
+    <div id="note"></div>
+
+    <label class="switch">
+      <div>登録せず確認だけ<small>オンの間は、カレンダーに入れません</small></div>
+      <input type="checkbox" id="dry">
+    </label>
+
+    <div id="out"></div>
+  </section>
+
+  <section id="s-hist" class="screen">
+    <div id="hist"></div>
+  </section>
+
+  <div class="cta" id="cta"><div class="cta-in"><button class="go" id="go" onclick="run()">予定を登録する</button></div></div>
+
+  <nav><div class="in">
+    <button id="t-in" class="on" onclick="tab('in')"><span class="ic">✎</span>入力</button>
+    <button id="t-hist" onclick="tab('hist')"><span class="ic">☰</span>履歴</button>
+  </div></nav>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  /* ---------- 接続設定（初回URLの #k=合言葉&u=接続先 から取り込み、端末内にだけ保存） ---------- */
+  (function () {
+    const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (h.get('k') && h.get('u')) {
+      localStorage.setItem('sh_cfg', JSON.stringify({ k: h.get('k'), u: h.get('u') }));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  })();
+  const cfg = () => { try { return JSON.parse(localStorage.getItem('sh_cfg') || 'null'); } catch (e) { return null; } };
+
+  async function api(body) {
+    const c = cfg();
+    if (!c) return { ok: false, error: '初期設定がありません。送られてきた最初のURLから、もう一度開いてください。' };
+    try {
+      const r = await fetch(c.u, {
+        method: 'POST', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ token: c.k }, body))
+      });
+      const j = await r.json();
+      if (j && j.error === 'auth') return { ok: false, error: '合言葉が違います。最初のURLから開き直してください。' };
+      return j;
+    } catch (e) {
+      return { ok: false, error: '通信できませんでした。電波の状態を確認して、もう一度お試しください。' };
+    }
+  }
+
+  /* ---------- 画面 ---------- */
+  function upd() { $('cnt').textContent = $('text').value.length + '字'; }
+  $('text').addEventListener('input', upd);
+  $('dry').addEventListener('change', () => { $('go').textContent = label(); });
+  function label() { return $('dry').checked ? '確認する（登録しない）' : '予定を登録する'; }
+  function clr() { $('text').value = ''; upd(); $('out').innerHTML = ''; $('note').innerHTML = ''; }
+
+  function tab(n) {
+    $('s-in').classList.toggle('on', n === 'in');
+    $('s-hist').classList.toggle('on', n === 'hist');
+    $('t-in').classList.toggle('on', n === 'in');
+    $('t-hist').classList.toggle('on', n === 'hist');
+    $('cta').style.display = n === 'in' ? '' : 'none';
+    if (n === 'hist') loadHist();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- 音声入力 ---------- */
+  let rec = null, listening = false, heard = false;
+  function setMic() {
+    $('mic').classList.toggle('on', listening);
+    $('mic').textContent = listening ? '■ 話し終わったら押す' : '🎤 話して入力';
+  }
+  function micNote(msg) { $('note').innerHTML = '<div class="note">' + msg + '</div>'; }
+  function mic() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { micNote('このブラウザは音声入力に対応していません。Chromeで開いてください。'); return; }
+    if (listening) { rec.stop(); return; }
+    $('note').innerHTML = '';
+    heard = false;
+    const base = $('text').value ? $('text').value + '\n' : '';
+    let finalText = '';
+    try {
+      rec = new SR();
+      rec.lang = 'ja-JP'; rec.interimResults = true; rec.continuous = true;
+      rec.onresult = e => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) finalText += t; else interim += t;
+        }
+        heard = true;
+        $('text').value = base + finalText + interim; upd();
+      };
+      rec.onerror = e => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          heard = false;
+          micNote('マイクの使用が許可されていません。アドレスバー左の設定（鍵のマーク）から、マイクを「許可」にしてください。');
+        } else if (e.error === 'audio-capture') {
+          heard = false; micNote('マイクが見つかりません。');
+        }
+      };
+      rec.onend = () => {
+        const ok = heard && listening;
+        listening = false; setMic();
+        if (ok) run();               // 話し終えたら、そのまま登録まで進む
+      };
+      rec.start();
+      listening = true; setMic();
+    } catch (err) { micNote('音声入力を始められませんでした。'); }
+  }
+
+  /* ---------- 登録 ---------- */
+  async function run() {
+    const text = $('text').value.trim();
+    if (!text) { $('out').innerHTML = '<div class="err">文面を入力してください。</div>'; return; }
+    $('go').disabled = true; $('go').innerHTML = '<span class="spin"></span>解析中…'; $('out').innerHTML = '';
+    const r = await api({ action: 'ingest', text: text, dryRun: $('dry').checked });
+    $('go').disabled = false; $('go').textContent = label();
+    render(r);
+  }
+
+  function render(r) {
+    if (!r.ok) { $('out').innerHTML = '<div class="err">' + esc(r.error) + '</div>'; return; }
+    if (!r.results.length) { $('out').innerHTML = '<div class="card duplicate"><span class="st">該当なし</span><h3>予定は見つかりませんでした</h3><div class="meta">日付が特定できる予定・締切がありません。</div></div>'; return; }
+    $('out').innerHTML = r.results.map(x => {
+      const st = { created:'✓ 登録しました', duplicate:'重複のためスキップ', skipped:'登録できませんでした', preview:'確認のみ（未登録）' }[x.status];
+      const cls = x.status + (x.lowConfidence && x.status === 'created' ? ' low' : '');
+      return '<div class="card ' + cls + '"><span class="st">' + st + '</span><h3>' + esc(x.title) + '</h3>' +
+        '<div class="when">' + esc(x.display) + '</div>' +
+        (x.location ? '<div class="meta">📍 ' + esc(x.location) + '</div>' : '') +
+        (x.lowConfidence ? '<div class="meta warn">日時の解釈に自信がありません。カレンダーで確認してください。</div>' : '') +
+        (x.note ? '<div class="meta">' + esc(x.note) + '</div>' : '') +
+        (x.status === 'created' ? '<button class="undo" data-id="' + esc(x.eventId) + '" onclick="undo(this)">取り消す</button>' : '') + '</div>';
+    }).join('');
+    if (r.dryRun === false) { $('text').value = ''; upd(); }
+  }
+
+  async function undo(btn) {
+    btn.disabled = true;
+    const r = await api({ action: 'undo', eventId: btn.dataset.id });
+    if (r.ok) { btn.textContent = '取り消しました'; btn.style.color = '#7a8296'; }
+    else { btn.disabled = false; alert(r.error); }
+  }
+
+  async function loadHist() {
+    $('hist').innerHTML = '<div class="empty">読み込み中…</div>';
+    const r = await api({ action: 'recent' });
+    if (!r.ok) { $('hist').innerHTML = '<div class="err">' + esc(r.error) + '</div>'; return; }
+    $('hist').innerHTML = r.rows.length ? r.rows.map(h =>
+      '<div class="hist"><div><div class="t">' + esc(h.title) + '</div><small>' + esc(h.when) + '</small></div>' +
+      '<div class="r"><small>' + esc(h.at) + '<br>' + esc(h.status) + '</small></div></div>'
+    ).join('') : '<div class="empty">まだ登録はありません</div>';
+  }
+
+  /* ---------- 他のアプリからの共有（LINE・Gmail・ブラウザなど→「共有」→このアプリ） ---------- */
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const parts = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean);
+    if (parts.length) {
+      $('text').value = parts.join('\n'); upd();
+      history.replaceState(null, '', location.pathname);
+      run();
+    }
+  })();
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
