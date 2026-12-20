@@ -227,7 +227,29 @@
     render(r);
   }
 
+  let EDITS = [];
+  function renderEdit(r) {
+    EDITS = r.items;
+    const del = r.intent === 'delete';
+    $('out').innerHTML = r.items.map((x, i) =>
+      '<div class="card ' + (del ? 'skipped' : 'created') + '" id="ed' + i + '"><span class="st">' + (del ? '消しますか？' : '変更しますか？') + '</span>' +
+      '<h3>' + esc(x.title) + '</h3><div class="when">' + esc(x.display) + '</div>' +
+      (del ? '' : '<div class="when">→ ' + esc((x.newTitle ? x.newTitle + '　' : '') + (x.newDisplay || '')) + '</div>') +
+      '<button class="undo" onclick="applyEdit(' + i + ')">' + (del ? 'この予定を消す' : 'この予定を変更する') + '</button></div>'
+    ).join('') + '<button class="undo" style="color:#555" onclick="$(\'out\').innerHTML=\'\'">やめる</button>';
+  }
+  async function applyEdit(i) {
+    const x = EDITS[i], del = !x.fields;
+    if (!confirm((del ? 'カレンダーから消します。\n\n' + x.title + '\n' + x.display
+                      : '次のように変更します。\n\n' + x.title + '\n' + x.display + '\n→ ' + (x.newTitle || '') + ' ' + (x.newDisplay || '')) + '\n\nよろしいですか？')) return;
+    const r = await api({ action: 'applyEdit', eventId: x.eventId, op: del ? 'delete' : 'change', fields: x.fields || {} });
+    const c = $('ed' + i);
+    if (r.ok) { c.innerHTML = '<span class="st">✓ ' + (del ? '消しました' : '変更しました') + '</span><h3>' + esc(del ? x.title : r.title) + '</h3>' + (del ? '' : '<div class="when">' + esc(r.display) + '</div>'); $('text').value = ''; upd(); }
+    else alert(r.error);
+  }
+
   function render(r) {
+    if (r.ok && r.mode === 'edit') return renderEdit(r);
     if (!r.ok) { $('out').innerHTML = '<div class="err">' + esc(r.error) + '</div>'; return; }
     if (!r.results.length) { $('out').innerHTML = '<div class="card duplicate"><span class="st">該当なし</span><h3>予定は見つかりませんでした</h3><div class="meta">日付が特定できる予定・締切がありません。</div></div>'; return; }
     $('out').innerHTML = r.results.map(x => {
