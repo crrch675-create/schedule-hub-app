@@ -82,6 +82,7 @@
   .hist .t { font-size:20px; font-weight:700; }
   .hist small { color:#7a8296; font-size:16px; }
   .hist .r { text-align:right; white-space:nowrap; }
+  .hdel { margin-top:8px; padding:10px 22px; font-size:18px; border-radius:12px; border:1px solid var(--line); background:#fff; color:var(--ng); }
   .empty { text-align:center; color:#7a8296; padding:40px 0; font-size:19px; }
   .spin { display:inline-block; width:20px; height:20px; border:3px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%;
           animation:r .8s linear infinite; vertical-align:-4px; margin-right:10px; }
@@ -255,8 +256,18 @@
     if (!r.ok) { $('hist').innerHTML = '<div class="err">' + esc(r.error) + '</div>'; return; }
     $('hist').innerHTML = r.rows.length ? r.rows.map(h =>
       '<div class="hist"><div><div class="t">' + esc(h.title) + '</div><small>' + esc(h.when) + '</small></div>' +
-      '<div class="r"><small>' + esc(h.at) + '<br>' + esc(h.status) + '</small></div></div>'
+      '<div class="r"><small>' + esc(h.at) + '<br>' + esc(h.status) + '</small>' +
+      (h.status === '登録' && h.eventId ? '<br><button class="hdel" data-id="' + esc(h.eventId) + '" data-t="' + esc(h.title) + '" onclick="histDel(this)">消す</button>' : '') +
+      '</div></div>'
     ).join('') : '<div class="empty">まだ登録はありません</div>';
+  }
+
+  async function histDel(btn) {
+    if (!confirm('カレンダーから消します。\n\n' + btn.dataset.t + '\n\nよろしいですか？')) return;
+    btn.disabled = true; btn.textContent = '消しています…';
+    const r = await api({ action: 'undo', eventId: btn.dataset.id });
+    if (r.ok) { loadHist(); }
+    else { btn.disabled = false; btn.textContent = '消す'; alert(r.error); }
   }
 
   /* ---------- メールファイルの取り込み（Outlookのメールをドラッグ／ファイル選択） ---------- */
